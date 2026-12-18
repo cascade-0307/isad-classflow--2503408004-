@@ -1,0 +1,60 @@
+{
+  "说明": "全部为虚构数据，仅用于本地测试环境；不含真实学号、姓名、昵称或答卷。页面测试时由测试专用 bootstrap 注入 window.ClassFlowCloud，业务源码不写入任何 mock。",
+  "字段说明": {
+    "答卷": "按 cf_answers 返回结构模拟：id / question_id / display_name / choice / created_at；id 不导出到 CSV",
+    "答案键": "模拟教师端 IF-N03 本地缓存的 answer_index；null 表示无答案键",
+    "选项数": "模拟 fetchQuestions() 返回的 options 数组长度，用于判定有效答卷记录"
+  },
+  "场景": {
+    "normal": {
+      "题目ID": 101,
+      "答案键": 0,
+      "选项数": 4,
+      "答卷": [
+        {"id": 1,  "question_id": 101, "display_name": "测试甲", "choice": 0, "created_at": "2026-12-18T10:01:00Z"},
+        {"id": 2,  "question_id": 101, "display_name": "测试乙", "choice": 0, "created_at": "2026-12-18T10:01:10Z"},
+        {"id": 3,  "question_id": 101, "display_name": "测试甲", "choice": 0, "created_at": "2026-12-18T10:01:20Z"},
+        {"id": 4,  "question_id": 101, "display_name": "测试丙", "choice": 0, "created_at": "2026-12-18T10:01:30Z"},
+        {"id": 5,  "question_id": 101, "display_name": "测试丁", "choice": 1, "created_at": "2026-12-18T10:02:00Z"},
+        {"id": 6,  "question_id": 101, "display_name": "测试戊", "choice": 1, "created_at": "2026-12-18T10:02:10Z"},
+        {"id": 7,  "question_id": 101, "display_name": "测试己", "choice": 2, "created_at": "2026-12-18T10:02:20Z"},
+        {"id": 8,  "question_id": 101, "display_name": "测试庚", "choice": 2, "created_at": "2026-12-18T10:02:30Z"},
+        {"id": 9,  "question_id": 101, "display_name": "测试辛", "choice": 3, "created_at": "2026-12-18T10:03:00Z"},
+        {"id": 10, "question_id": 101, "display_name": "测试壬", "choice": 3, "created_at": "2026-12-18T10:03:10Z"},
+        {"id": 11, "question_id": 101, "display_name": "测试癸", "choice": 7, "created_at": "2026-12-18T10:03:20Z"}
+      ]
+    },
+    "empty": {
+      "题目ID": 102,
+      "答案键": 0,
+      "选项数": 4,
+      "答卷": []
+    },
+    "noAnswerKey": {
+      "题目ID": 103,
+      "答案键": null,
+      "选项数": 4,
+      "答卷": [
+        {"id": 21, "question_id": 103, "display_name": "测试甲", "choice": 0, "created_at": "2026-12-18T11:01:00Z"},
+        {"id": 22, "question_id": 103, "display_name": "测试乙", "choice": 2, "created_at": "2026-12-18T11:01:10Z"}
+      ]
+    },
+    "limit500": {
+      "题目ID": 104,
+      "答案键": 1,
+      "选项数": 4,
+      "生成条数": 500,
+      "生成规则": "由测试专用 bootstrap 生成 500 条：choice = i % 4，display_name = 测试 + (i % 20)，created_at 为固定虚构时间；用于验证恰好 500 条时的「当前统计结果可能不完整」提示，不写入本文件"
+    },
+    "csvEscape": {
+      "题目ID": 105,
+      "答案键": 2,
+      "选项数": 4,
+      "答卷": [
+        {"id": 31, "question_id": 105, "display_name": "含,逗号的昵称", "choice": 0, "created_at": "时间,含逗号"},
+        {"id": 32, "question_id": 105, "display_name": "含\"双引号\"的昵称", "choice": 2, "created_at": "时间\"含引号\""},
+        {"id": 33, "question_id": 105, "display_name": "含\n换行的昵称", "choice": 3, "created_at": "时间含\n换行"}
+      ]
+    }
+  }
+}

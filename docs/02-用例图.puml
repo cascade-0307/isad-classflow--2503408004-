@@ -1,0 +1,55 @@
+@startuml
+title ClassFlow 用例图 · 依据教材 3.5.1 画法
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei, SimHei, Noto Sans CJK SC, sans-serif"
+
+actor "学生" as Student
+actor "教师" as Teacher
+actor "系统管理员" as Admin
+
+rectangle "ClassFlow 系统边界\n静态站：classflow.js / classflow-cloud.js" as Sys {
+  usecase "UC-01 导入选课名单" as UC01
+  usecase "UC-02 校验名单数据" as UC02
+  usecase "UC-03 查看异常行详情" as UC03
+  usecase "UC-04 标记考勤状态" as UC04
+  usecase "UC-05 校验教师身份" as UC05
+  usecase "UC-06 查看答题统计" as UC06
+  usecase "UC-07 导出答题统计 CSV" as UC07
+  usecase "UC-08 发布随堂题目" as UC08
+  usecase "UC-10 查看当前题目" as UC10
+  usecase "UC-11 提交答案" as UC11
+  usecase "UC-12 发送弹幕" as UC12
+  usecase "UC-15 提示缺少正确答案数据" as UC15
+  usecase "UC-16 显示空状态提示" as UC16
+  usecase "UC-17 显示导入结果汇总" as UC17
+}
+
+rectangle "系统外部管理环境\nGitHub 仓库 / 云数据库控制台" as Ext {
+  usecase "UC-09 归档课堂数据\n人工归档四步流程" as UC09
+  usecase "UC-13 维护仓库归档配置\n系统外部管理活动" as UC13
+  usecase "UC-14 管理云端数据权限\n系统外部管理活动" as UC14
+}
+
+Teacher --> UC01
+Teacher --> UC04
+Teacher --> UC06
+Teacher --> UC07
+Teacher --> UC08
+Student --> UC10
+Student --> UC11
+Student --> UC12
+Admin --> UC09
+Admin --> UC13
+Admin --> UC14
+Teacher --> UC09
+
+UC01 .> UC02 : <<include>>
+UC01 .> UC17 : <<include>>
+UC08 .> UC05 : <<include>>
+UC06 .> UC05 : <<include>>
+UC03 .> UC01 : <<extend>>
+UC15 .> UC06 : <<extend>>
+UC16 .> UC06 : <<extend>>
+
+@enduml
