@@ -17,9 +17,18 @@
 
 | 文件 | 状态 | 说明 |
 | --- | --- | --- |
-| `classflow.js` | **修改** | 1417 行（v1.0 基线 1143 行），sha256 `6ec9d853a2bdecf246aba354531582935f6fa3606eb09fade0708d37a49fe946`；与基线相比内容 +332 / -58 行 |
+| `classflow.js` | **修改** | 1471 行（v1.0 基线 1143 行），sha256 `6bc31b0b975d9e82df002146b06e1a2810e13f67a71d8f6b0f6975a730f9a244`（2026-12-19 复核修订后）；含 4 处边界修正：原始物理行号、选项缺失不兜底、空值/答案键范围校验、空昵称拒绝导出 |
 | `classflow-cloud.js` | 未修改 | sha256 `68edbeefc5922a5e4b85a35e21ffab6f4a859c8cbac72f73162bfe9288607d20` |
 | `app.js` / `style.css` / `index.html` / `html教材/index.html` / `选课名单.json` / `vendor/` | 未修改 | 脚本加载顺序不变、无新增依赖 |
+
+**2026-12-19 复核修订（4 处代码边界，仅改 `classflow.js`）**
+
+| 边界 | 修订内容 | 对应测试 |
+| --- | --- | --- |
+| A1 原始物理行号 | `parseRosterText()` 不再丢弃物理行信息：保存每条数据对应的原始物理行号到 `parsed.rowLines`（纯空白物理行被跳过但不位移行号）；`rowIndexOf()` 优先取 `rowLines[i]` | `validate-roster-test.js` 新增 6 项（如重复报第 6 行、非法报第 7 行） |
+| A4 选项缺失不兜底 | `showStats()` 的统计准备抽为 `statsModel(list, q, answerIndex)`：`parseOptions(q.options)` 为空 / 解析失败时置 `noOptions`，显示「无法取得题目选项数据，暂不能计算统计」，不再默认四选项 | `validate-stats-test.js` 新增 5 项 |
+| A4 空值 choice / 答案键范围 | 新增 `intIndex()`：先排除 `null / undefined / "" / 空白 / 布尔`，再判整数与范围；答案键须为 `0 ≤ answerIndex < 选项数` 的整数，否则按无答案键不计算正确率 | 新增 11 项 |
+| CSV 空昵称 | `exportAnswersCsv()` 把空 / 空白 `display_name`、空 `created_at`、空 `choice` 都作为必要字段缺失 → 抛错终止导出；不再把多个空昵称映射到同一假名化标识 | 新增 5 项（负例均 PASS，消息含「已终止导出」） |
 
 **A1 实现位置（均在 `classflow.js`）**
 
@@ -56,8 +65,8 @@ python -m http.server 8765 --bind 127.0.0.1        # 不要用 file://
 
 node --check classflow.js
 node --check classflow-cloud.js
-node 05-实施成果/test-data/validate-roster-test.js    # A1 逻辑验证 22 项
-node 05-实施成果/test-data/validate-stats-test.js    # A4 逻辑验证 38 项
+node 05-实施成果/test-data/validate-roster-test.js    # A1 逻辑验证：检查总数 28（含 6 项物理行号边界），PASS 输出 27 行
+node 05-实施成果/test-data/validate-stats-test.js    # A4 逻辑验证：检查总数 59（含边界 21 项），PASS 输出 58 行
 # 真实浏览器（Chrome --headless=new --remote-debugging-port=9222）：
 node 05-实施成果/test-data/cdp-verify.js              # 50 项，输出 4 张真实截图
 ```

@@ -12,7 +12,7 @@ var root = path.resolve(__dirname, "../..");
 var src = fs.readFileSync(path.join(root, "classflow.js"), "utf8");
 var marker = "})();";
 src = src.slice(0, src.lastIndexOf(marker)) +
-  "\n  globalThis.__cfTest = {exportAnswersCsv:exportAnswersCsv, buildAnonMap:buildAnonMap, csvCell:csvCell, two:two, getAnswerKey:getAnswerKey, saveAnswerKey:saveAnswerKey, parseOptions:parseOptions};\n" + marker;
+  "\n  globalThis.__cfTest = {exportAnswersCsv:exportAnswersCsv, buildAnonMap:buildAnonMap, csvCell:csvCell, two:two, getAnswerKey:getAnswerKey, saveAnswerKey:saveAnswerKey, parseOptions:parseOptions, statsModel:statsModel};\n" + marker;
 
 var store = {};
 var sandbox = {
@@ -152,4 +152,59 @@ function recalc(rows, answerIndex, n){
   var t500 = await blobText(t.exportAnswersCsv(104, rows500, 1, t.buildAnonMap(rows500)));
   check("500 条导出 1 表头 + 500 数据行", t500.replace(/^\ufeff/, "").trim().split("\r\n").length, 501);
   check("触发 500 条上限提示条件", rows500.length === 500, true);
+
+  /* ---- 2026-12-19 复核补充的边界用例 ---- */
+  /* 1) 题目选项缺失/解析失败：不再默认四选项，视为无法统计（不计算占比与正确率） */
+  var q4 = {options: JSON.stringify(["甲","乙","丙","丁"])};
+  var m0 = t.statsModel(normal.答卷, null, 0);
+  check("选项缓存缺失 → noOptions", m0.noOptions, true);
+  check("选项缓存缺失 → 不计有效/异常", [m0.validTotal, m0.invalid, m0.correct], [0, 0, null]);
+  var mBad = t.statsModel(normal.答卷, {options:"not-json"}, 0);
+  check("选项解析失败 → noOptions", mBad.noOptions, true);
+  var mEmp = t.statsModel(normal.答卷, {options:"[]"}, 0);
+  check("选项数组为空 → noOptions", mEmp.noOptions, true);
+  var m1 = t.statsModel(normal.答卷, q4, 0);
+  check("正常四选项 → A4 B2 C2 D2 / 正确 4 / 异常 1", [m1.counts, m1.correct, m1.invalid], [[4,2,2,2], 4, 1]);
+
+  /* 2) choice 为 null / "" / undefined / 布尔 / 小数 → 必须计入异常、不得当成 A */
+  var weird = [
+    {id:1, display_name:"测试甲", choice:null, created_at:t},
+    {id:2, display_name:"测试乙", choice:"", created_at:t},
+    {id:3, display_name:"测试丙", choice:"   ", created_at:t},
+    {id:4, display_name:"测试丁", choice:1.5, created_at:t},
+    {id:5, display_name:"测试戊", choice:true, created_at:t},
+    {id:6, display_name:"测试己", choice:0, created_at:t},
+    {id:7, display_name:"测试庚", choice:"2", created_at:t}
+  ];
+  var mw = t.statsModel(weird, q4, 0);
+  check("空值/非法 choice 不计入有效（空值不入 A）", [mw.counts, mw.validTotal, mw.invalid, mw.correct], [[1,0,1,0], 2, 5, 1]);
+  var mOut = t.statsModel([{choice:9,display_name:"测试甲",created_at:t},{choice:10,display_name:"测试乙",created_at:t}], q4, 9);
+  check("选项数 4 时 choice>=4 为异常、不进入分母", [mOut.validTotal, mOut.invalid], [0, 2]);
+
+  /* 3) 答案键范围：非整数 / 越界 → 视为无答案键，不计算正确率 */
+  check("答案键负值 → 不计算", t.statsModel(normal.答卷, q4, -1).answerIndex, null);
+  check("答案键越界 → 不计算", t.statsModel(normal.答卷, q4, 4).answerIndex, null);
+  check("答案键小数 → 不计算", t.statsModel(normal.答卷, q4, 1.5).answerIndex, null);
+  check("答案键空串 → 不计算", t.statsModel(normal.答卷, q4, "").answerIndex, null);
+  check("答案键 null → 不计算", t.statsModel(normal.答卷, q4, null).answerIndex, null);
+  check("答案键字符串数字仍可读", t.statsModel(normal.答卷, q4, "1").answerIndex, 1);
+  check("answerIndex=0 是有效答案键（不被当成假值）", t.statsModel(normal.答卷, q4, 0).answerIndex, 0);
+
+  /* 4) CSV 必需字段：空昵称 / 空 choice / null 等 → 终止导出，而不是映射成同一假名化标识 */
+  function expectThrow2(name, fn){ var threw=false,msg=""; try{ fn(); }catch(e){ threw=true; msg=e.message; } console.log((threw?"PASS":"FAIL")+" | "+name+" | "+msg); if(!threw) process.exitCode=1; }
+  expectThrow2("空昵称终止导出", function(){ t.exportAnswersCsv(1, [{display_name:"", choice:0, created_at:t}], 0, t.buildAnonMap([{display_name:"",choice:0,created_at:t}])); });
+  expectThrow2("空白昵称终止导出", function(){ var rows=[{display_name:"  ", choice:0, created_at:t}]; t.exportAnswersCsv(1, rows, 0, t.buildAnonMap(rows)); });
+  expectThrow2("choice 为 null 终止导出", function(){ var rows=[{display_name:"测试甲", choice:null, created_at:t}]; t.exportAnswersCsv(1, rows, 0, t.buildAnonMap(rows)); });
+  expectThrow2("choice 为空串终止导出", function(){ var rows=[{display_name:"测试甲", choice:"", created_at:t}]; t.exportAnswersCsv(1, rows, 0, t.buildAnonMap(rows)); });
+  expectThrow2("提交时间为空终止导出", function(){ var rows=[{display_name:"测试甲", choice:0, created_at:""}]; t.exportAnswersCsv(1, rows, 0, t.buildAnonMap(rows)); });
+  /* 合法 choice=0 正常写成 A；字符串数字 "2" 也被接受；非数字/越界在 CSV 里如实写出原始值 */
+  var csvWeird = await blobText(t.exportAnswersCsv(7, [
+    {display_name:"测试甲", choice:0, created_at:t},
+    {display_name:"测试乙", choice:"2", created_at:t},
+    {display_name:"测试丙", choice:9, created_at:t},
+    {display_name:"测试丁", choice:1.5, created_at:t}
+  ], 0, t.buildAnonMap([{display_name:"测试甲"},{display_name:"测试乙"},{display_name:"测试丙"},{display_name:"测试丁"}])));
+  var cw = csvWeird.replace(/^\ufeff/,"").trim().split("\r\n");
+  check("CSV：合法 choice 0 仍写 A、\"2\" 写 C、越界/小数如实写出", [cw[1].split(",")[1], cw[2].split(",")[1], cw[3].split(",")[1], cw[4].split(",")[1]], ["A", "C", "9", "1.5"]);
+  check("CSV：choice 0 判为正确、\"2\" 判为错误", [cw[1].split(",")[2], cw[2].split(",")[2]], ["是", "否"]);
 })();

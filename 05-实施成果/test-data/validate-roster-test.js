@@ -97,4 +97,17 @@ check("占位编号不计入跳过", r2.summary.skipped, 0);
 /* append 模式：现有名单学号也算重复 */
 var r3 = t.validateRoster(parsed, mapping, {mode:"append", existing:[{学号:"2503408002", 姓名:"已存在"}]});
 check("append 模式现有名单重复检出", r3.summary.byType["重复学号"], 3);
+
+/* 物理空白行：原始行号不得因跳过空白物理行而前移。
+   物理行号：1 表头；2 正常；3 空白物理行；4 正常；5 空白物理行；6 重复学号；7 非法学号 */
+var phys = "学号,姓名,专业\n2503408123,测试甲,信息管理\n\n2503408124,测试乙,图书馆学\n   \n2503408123,测试丙,档案学\n12345,测试丁,档案学";
+var pp = t.parseRosterText(phys);
+var pm = t.guessMapping(pp);
+var pr = t.validateRoster(pp, pm, {mode:"replace", existing:[]});
+check("纯空白物理行被跳过（不进入数据行）", pp.rows.length, 4);
+check("rowLines 记录原始物理行号", pp.rowLines, [2, 4, 6, 7]);
+check("物理空行后重复学号仍报第 6 行", pr.issues.filter(function(x){return x.type === "重复学号";}).map(function(x){return x.rowIndex;}), [6]);
+check("物理空行后非法学号仍报第 7 行", pr.issues.filter(function(x){return x.type === "非法学号";}).map(function(x){return x.rowIndex;}), [7]);
+check("物理空行场景成功 2 / 跳过 2", [pr.summary.added, pr.summary.skipped], [2, 2]);
+check("无表头时物理行号也保留", t.parseRosterText("2503408123,测试甲,信息管理\n\n2503408124,测试乙,图书馆学").rowLines, [1, 3]);
 console.log("自动化检查句柄可用：" + (typeof cf.parseText === "function"));

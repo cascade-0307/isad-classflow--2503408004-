@@ -149,7 +149,13 @@
         json: true
       };
     }
-    var lines = t.split(/\r?\n/).filter(function(l){ return l.trim(); });
+    /* 保留每条数据对应的原始物理行号（1 起）：纯空白物理行在解析时被跳过，
+       但不再抹掉后续行的行号；把原始文本里的行号随 parsed 一起带走供 rowIndexOf 使用 */
+    var rawLines = String(text || "").replace(/^\ufeff/, "").split(/\r?\n/);
+    var lines = [], lineNos = [];
+    rawLines.forEach(function(l, i){
+      if(l.trim()){ lines.push(l); lineNos.push(i + 1); }
+    });
     var delim = detectDelimiter(lines[0]);
     var matrix = lines.map(function(l){ return splitLine(l, delim); });
     var width = 0;
@@ -162,7 +168,9 @@
     var header = hasHeader ? matrix[0].slice(0, width) : [];
     if(!hasHeader){ for(var i = 0; i < width; i++) header.push("第" + (i + 1) + "列"); }
     var rows = hasHeader ? matrix.slice(1) : matrix;
-    return {header:header, rows:rows, hasHeader:hasHeader, delimiter:delim};
+    /* 数据行对应的原始物理行号；表头占的是 lineNos[0] */
+    var rowLines = hasHeader ? lineNos.slice(1) : lineNos.slice();
+    return {header:header, rows:rows, hasHeader:hasHeader, delimiter:delim, rowLines:rowLines};
   }
   function guessMapping(parsed){
     var g = {};
@@ -671,7 +679,11 @@
   /* 原始行号换算：parsed.rows 下标 i → 行号 = i + (hasHeader ? 2 : 1)。
      有表头时第 1 行是表头、数据行从第 2 行起；无表头时数据行从第 1 行起。
      parseRosterText() 会过滤纯空白物理行，故行号按解析后的数据行序列换算。 */
-  function rowIndexOf(parsed, i){ return i + (parsed.hasHeader ? 2 : 1); }
+  /* 原始行号：优先用解析时保留的物理行号（跳过纯空白行后不位移），缺省回退为 下标 + 偏移 */
+  function rowIndexOf(parsed, i){
+    if(parsed && Array.isArray(parsed.rowLines) && parsed.rowLines[i] !== undefined) return parsed.rowLines[i];
+    return i + (parsed && parsed.hasHeader ? 2 : 1);
+  }
 
   /* 校验结果统一交给 M12 预览模块消费：保留 issues[]，不再用 seen 静默跳过。
      第三参 opts 是本阶段对 IF-N01 契约的最小调整：D3 要求「append 模式下已见于
@@ -1175,25 +1187,36 @@
   }
   /* IF-N02 契约：exportAnswersCsv(questionId, answers, answerIndex, anonId) → Blob
      1 行表头 + N 行数据；answerIndex 由 getAnswerKey() 取得，null 时「是否正确」填「未知」。 */
+  /* 空值判断：null / undefined / 空字符串统一视为「缺少」，避免 Number(null)=0、Number("")=0 把空值误当 A 选项 */
+  function txtEmpty(v){ return v === undefined || v === null || String(v).trim() === ""; }
+  /* 有效整数索引：只接受 0 及以上整数（排除 null / "" / 布尔 / 小数 / NaN）；有效选项范围由调用方结合选项数再判 */
+  function intIndex(v){
+    if(txtEmpty(v) || typeof v === "boolean") return null;
+    var c = Number(v);
+    if(!isFinite(c) || c !== Math.floor(c) || c < 0) return null;
+    return c;
+  }
   function exportAnswersCsv(questionId, answers, answerIndex, anonId){
     var rows = Array.isArray(answers) ? answers : [];
     var lines = [["题目 ID", "选项", "是否正确", "假名化标识", "提交时间"].map(csvCell).join(",")];
     for(var i = 0; i < rows.length; i++){
       var r = rows[i];
       var line = i + 2;
-      /* 字段缺失 / 假名化标识为空 → 终止导出，不生成不完整文件 */
-      if(!r || r.choice === undefined || r.choice === null ||
-         r.created_at === undefined || r.created_at === null ||
-         r.display_name === undefined || r.display_name === null){
-        throw new Error("第 " + line + " 行答卷缺少必要字段，已终止导出");
+      /* 字段缺失 / 空值 / 假名化标识为空 → 终止导出，不生成不完整文件。
+         空昵称与 null 一样作为必要字段缺失处理，避免多条空昵称被映射成同一假名化标识 */
+      if(!r || txtEmpty(r.choice) ||
+         txtEmpty(r.created_at) || String(r.created_at).trim() === "" ||
+         txtEmpty(r.display_name) || String(r.display_name).trim() === ""){
+        throw new Error("第 " + line + " 行答卷缺少必要字段（含昵称 / 选择 / 时间），已终止导出");
       }
       var anon = typeof anonId === "function" ? anonId(r) : "";
       if(!anon) throw new Error("第 " + line + " 行假名化标识为空，已终止导出");
-      var choice = Number(r.choice);
-      var correct = (answerIndex === null || answerIndex === undefined) ? "未知" :
-        (choice === Number(answerIndex) ? "是" : "否");
-      /* 选项按 ABCD[choice] 记；越界 choice 如实写数值以便人工核验 */
-      var label = "ABCD"[choice] !== undefined ? "ABCD"[choice] : String(r.choice);
+      /* 逐行判定：仅当答案键为整数且与 choice 相等时记「是」；无答案键填「未知」不猜测 */
+      var choice = intIndex(r.choice);
+      var ai = intIndex(answerIndex);
+      var correct = ai === null ? "未知" : (choice === ai ? "是" : "否");
+      /* 选项按 ABCD[choice] 记；越界 / 非法 choice 如实写原值以便人工核验 */
+      var label = (choice !== null && "ABCD"[choice] !== undefined) ? "ABCD"[choice] : String(r.choice);
       lines.push([questionId, label, correct, anon, r.created_at].map(csvCell).join(","));
     }
     if(typeof Blob !== "function" || !window.URL || typeof window.URL.createObjectURL !== "function"){
@@ -1221,53 +1244,84 @@
   /* 四舍五入保留两位小数：占比与正确率共用同一格式化口径 */
   function two(x){ return (Math.round(x * 100) / 100).toFixed(2); }
 
+  /* 答题统计的数据准备（纯函数，便于单元测试）：返回可渲染的视图模型。
+     口径（D4 §5.4）：
+     - 选项数只依据题目缓存里 parseOptions(q.options) 的实际数组长度；取不到就"无法统计"，不再默认四选项兜底
+     - 有效答卷记录：choice 必须是整数（排除 null / "" / 布尔 / 小数）且 0 ≤ choice < 选项数
+     - 正确答卷记录：choice 与答案键相等（答案键须为整数且落在选项范围内，否则按无答案键处理）
+     - 无有效答卷 → 空状态（不是 0%）；无答案键 → 不计算正确率 */
+  function statsModel(list, q, answerIndex){
+    var opts = parseOptions(q && q.options);
+    var n = opts.length;
+    var m = {
+      total: list.length, validTotal: 0, invalid: 0, counts: [],
+      correct: null, answerIndex: null, optionsCount: n, noOptions: false,
+      list: list, notComplete: list.length === 500
+    };
+    if(!n){ m.noOptions = true; return m; }
+    var counts = [];
+    for(var k = 0; k < n; k++) counts.push(0);
+    var valid = [], invalid = 0;
+    list.forEach(function(r){
+      var c = intIndex(r && r.choice);
+      if(c === null || c >= n) invalid++;
+      else { counts[c]++; valid.push(r); }
+    });
+    m.counts = counts;
+    m.invalid = invalid;
+    m.validTotal = valid.length;
+    if(m.validTotal === 0){ m.correct = null; return m; }
+    var ai = intIndex(answerIndex);
+    if(ai !== null && ai < n){
+      m.answerIndex = ai;
+      m.correct = valid.filter(function(r){ return intIndex(r.choice) === ai; }).length;
+    }
+    return m;
+  }
+
   function showStats(qid){
     cloud().fetchAnswers(qid).then(function(rows){
       var list = Array.isArray(rows) ? rows : [];
-      /* 选项数取 IF-C05 题目缓存的 parseOptions(q.options) 实际长度；缓存缺失时按 A/B/C/D 四选项兜底 */
       var q = state.live.questions && state.live.questions[String(qid)];
-      var opts = parseOptions(q && q.options);
-      var n = opts.length || 4;
-      var counts = [];
-      for(var k = 0; k < n; k++) counts.push(0);
-      var valid = [], invalid = 0;
-      list.forEach(function(r){
-        var c = Number(r.choice);
-        if(isNaN(c) || !isFinite(c) || c !== Math.floor(c) || c < 0 || c >= n) invalid++;
-        else { counts[c]++; valid.push(r); }
-      });
-      var validTotal = valid.length;
       var answerIndex = getAnswerKey(qid);
+      var m = statsModel(list, q, answerIndex);
       state.stats = {qid:qid, rows:list, answerIndex:answerIndex};
+      var counts = m.counts, validTotal = m.validTotal, invalid = m.invalid;
 
-      var body = '<p class="cf-sub">题目 #' + esc(qid) + " · 共 " + list.length + " 份作答（答卷记录数，非学生人数）· 有效 " + validTotal + " 份</p>";
+      var body = '<p class="cf-sub">题目 #' + esc(qid) + " · 共 " + list.length + " 份作答（答卷记录数，非学生人数）" +
+        (m.noOptions ? "" : "· 有效 " + validTotal + " 份") + "</p>";
       /* fetchAnswers() 固定 limit(500)，返回恰好 500 条时不能当作完整统计结果 */
-      if(list.length === 500){
+      if(m.notComplete){
         body += '<div style="margin:6px 0;padding:8px;background:#fff7e6;border:1px solid #ffd591;border-radius:6px"><b>当前统计结果可能不完整</b>' +
           '<p class="cf-sub">原因：fetchAnswers() 上限 500 条，超出部分被静默截断；本期不做分页、不声称已解决。</p></div>';
       }
-      if(invalid > 0){
-        body += '<p class="cf-sub" style="color:#c0392b">异常选项记录 ' + invalid + " 条（choice 越界，不计入占比与正确率的分母）</p>";
-      }
-      if(validTotal === 0){
-        /* 零答卷 / 全为异常记录：显示明确空状态，不显示 0%、不报错、不出现 NaN */
-        body += '<div class="cf-empty">本题暂无有效作答记录，暂不显示占比与正确率</div>';
+      if(m.noOptions){
+        /* 选项数无法取得：不猜四选项、不计算占比与正确率 */
+        body += '<div class="cf-empty">无法取得题目选项数据，暂不能计算统计</div>';
       }else{
-        body += '<div class="cf-stats">' + counts.map(function(c, i){
-          return '<span class="cf-stat">' + ("ABCDEFGH"[i] || String(i)) + " <b>" + c + "</b> 条答卷记录（" + two(c * 100 / validTotal) + "%）</span>";
-        }).join("") + "</div>";
-        if(answerIndex === null){
-          /* FR-07 / UC-15：无答案键不计算、不显示正确率，也不猜测 */
-          body += '<p style="margin:8px 0;color:#c0392b"><b>缺少正确答案数据</b>：本地无该题答案键，不计算正确率、不显示 0%</p>';
+        if(invalid > 0){
+          body += '<p class="cf-sub" style="color:#c0392b">异常选项记录 ' + invalid + " 条（选项为空 / 越界，不计入占比与正确率的分母）</p>";
+        }
+        if(validTotal === 0){
+          /* 零答卷 / 全为异常记录：显示明确空状态，不显示 0%、不报错、不出现 NaN */
+          body += '<div class="cf-empty">本题暂无有效作答记录，暂不显示占比与正确率</div>';
         }else{
-          var correct = valid.filter(function(r){ return Number(r.choice) === Number(answerIndex); }).length;
-          body += '<p style="margin:8px 0"><b>正确率 ' + two(correct * 100 / validTotal) + "%</b> · 正确答卷记录 " +
-            correct + " / 有效答卷记录 " + validTotal + " · 答案键 " + ("ABCD"[answerIndex] || answerIndex) + "</p>";
+          body += '<div class="cf-stats">' + counts.map(function(c, i){
+            return '<span class="cf-stat">' + ("ABCDEFGH"[i] || String(i)) + " <b>" + c + "</b> 条答卷记录（" + two(c * 100 / validTotal) + "%）</span>";
+          }).join("") + "</div>";
+          if(m.answerIndex === null){
+            /* FR-07 / UC-15：无答案键或答案键不在有效选项范围内 → 不计算、不显示正确率，也不猜测 */
+            body += '<p style="margin:8px 0;color:#c0392b"><b>缺少正确答案数据</b>：本地无该题有效答案键，不计算正确率、不显示 0%</p>';
+          }else{
+            body += '<p style="margin:8px 0"><b>正确率 ' + two(m.correct * 100 / validTotal) + "%</b> · 正确答卷记录 " +
+              m.correct + " / 有效答卷记录 " + validTotal + " · 答案键 " + ("ABCD"[m.answerIndex] || m.answerIndex) + "</p>";
+          }
         }
       }
       body += '<div class="cf-live-list">' + list.slice(-20).map(function(r){
-        var label = "ABCD"[Number(r.choice)] !== undefined ? "ABCD"[Number(r.choice)] : "越界(" + esc(r.choice) + ")";
-        return '<div class="cf-dm-row"><span class="cf-dm-nick">' + esc(r.display_name) + '</span><span class="cf-dm-text">' + label + "</span></div>";
+        var ci = intIndex(r && r.choice);
+        var label = (ci !== null && "ABCD"[ci] !== undefined) ? "ABCD"[ci] : "越界(" + esc(r ? r.choice : "") + ")";
+        return '<div class="cf-dm-row"><span class="cf-dm-nick">' + esc(r && r.display_name) + '</span><span class="cf-dm-text">' + label + "</span></div>";
       }).join("") + "</div>";
       openModal("答题统计", body,
         '<button type="button" class="cf-btn" data-cf-modal="exportCsv">导出 answers.csv</button>' +
