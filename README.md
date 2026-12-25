@@ -29,7 +29,7 @@ classflow-final/                     ← 建议整体作为 GitHub 仓库根（i
 ├── vendor/                           xlsx.full.min.js、workbuddy-cloud-sdk.global.js（本地依赖，原样保留）
 ├── 05-实施成果/                      D5 交付物（README、src、test-data、test-results、archive-example）
 ├── 06-测试报告.md                    D6 测试报告
-├── 07-部署交付.md                    D7 部署交付（现场演示记录由本人按 §1.6 如实填写）
+├── 07-部署交付.md                    D7 部署交付（§1.6 现场演示记录已按实情填写）
 ├── 08-AI交互过程证明.md              D8 主文档（工具/模型、索引、分工、理由、核验）
 ├── 08-AI交互过程证明/                D8 附件：01-workbuddy/、02-deepseek-harness/、索引.md
 ├── DEMO.md                          课堂现场演示手册
