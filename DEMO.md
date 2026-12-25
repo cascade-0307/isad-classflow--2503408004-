@@ -113,7 +113,7 @@ python -m http.server 8765 --bind 127.0.0.1
 | 真实截图（4 张）| `05-实施成果/test-results/` 下 `A1-名单导入预览.png`、`A1-导入完成汇总.png`、`A4-答题统计.png`、`A4-CSV导出.png` |
 | 设计依据 | `docs/04-详细设计.md` §2.5 / §4.2 / §5.4 / §6.1；D2 `docs/02-需求分析.md` FR-01–09 |
 | 仓库提交记录 | `https://github.com/cascade-0307/isad-classflow--2503408004-/commits/main` |
-| AI 交互（骨架，待补原始记录） | `08-AI交互过程证明.md` |
+| AI 交互过程证明（D8，含两份原始对话导出与逐条索引） | `08-AI交互过程证明.md`、`08-AI交互过程证明/` |
 
 **开场一句话**：「ClassFlow v1.0 是演示原型，本期只做 A1 名单导入健壮性 + A4 答题统计增强两个增量；没改云端的 `classflow-cloud.js`（哈希一致）、没加服务端；测试用本地 mock，不碰线上数据。」
 
