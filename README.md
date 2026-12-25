@@ -29,7 +29,7 @@ classflow-final/                     ← 建议整体作为 GitHub 仓库根（i
 ├── vendor/                           xlsx.full.min.js、workbuddy-cloud-sdk.global.js（本地依赖，原样保留）
 ├── 05-实施成果/                      D5 交付物（README、src、test-data、test-results、archive-example）
 ├── 06-测试报告.md                    D6 测试报告
-├── 07-部署交付.md                    D7 部署交付（现场演示记录为待填模板）
+├── 07-部署交付.md                    D7 部署交付（现场演示记录由本人按 §1.6 如实填写）
 ├── 08-AI交互过程证明.md              D8 主文档（工具/模型、索引、分工、理由、核验）
 ├── 08-AI交互过程证明/                D8 附件：01-workbuddy/、02-deepseek-harness/、索引.md
 ├── DEMO.md                          课堂现场演示手册
@@ -77,7 +77,7 @@ node 05-实施成果/test-data/cdp-verify.js
 
 ## 六、Git 与 GitHub 提交建议
 
-- 本目录已 `git init` 并在本地分支 `main` 提交；**已配置 `origin`（学生自建仓库）并推送过**，远程 `main` 曾到 `7893590`，2026-12-24 已 fetch 并合并该分叉（`4da0626`）。本轮新增 `f19f744`（人工归档）、D8 格式重排与文档状态收口；远程到账以 `git ls-remote origin refs/heads/main` 与本机 `HEAD` 比对为准。
+- 本目录已 `git init` 并在本地分支 `main` 提交；**已配置 `origin`（学生自建仓库）并推送过**，远程 `main` 曾到 `7893590`，2026-12-24 已 fetch 并合并该分叉（`4da0626`）。本轮新增 `f19f744`（人工归档）、D8 格式重排与文档状态收口；2026-12-25 推送后远程 `main` 已到 `f3ea448`，与本机 `HEAD` 一致、工作区干净。
 - 首次推送示例（本仓库已配置，无需重复执行）：
   `git remote add origin https://github.com/<你的用户名>/isad-classflow-<学号>.git`
   `git push -u origin main`
